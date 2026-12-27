@@ -1,12 +1,13 @@
 // 额度轨迹下面的几块：摘要、空态、每天用了多少额度、最近额度变化、模型活动标记、长跨度每日消耗
 // （Mac 版 QuotaHistoryView 的 quotaCurveSection / dailyTokensSection 及其子视图）。
-import { BarChart3, LineChart } from "lucide-react";
+import { BarChart3, ChevronRight, LineChart } from "lucide-react";
 import * as Fmt from "../../lib/fmt";
 import { L } from "../../lib/i18n";
 import type { QuotaModelActivity } from "../../lib/quotaHistory";
 import { Card, HStack, Spacer, VStack } from "../../ui/kit";
 import { fs, rgba, T, Theme, type RGB } from "../../ui/theme";
-import { hhmm, isToday, mmdd, MONO, oneLine, ROUNDED, WidestOf } from "./chartKit";
+import { hhmm, isToday, mmdd, MONO, oneLine, ROUNDED } from "./chartKit";
+import "./nativeDrops.css";
 import { QuotaDailyChart } from "./DailyChart";
 import type { QuotaDailyPoint } from "./detail";
 import {
@@ -170,43 +171,39 @@ function ActivityText({ activity }: { activity: QuotaModelActivity[] }) {
 }
 
 export function ChangesSection({ projection, tool }: { projection: Pick<QuotaHistoryProjection, "dropEvents">; tool: QuotaHistoryTool }) {
-  const names = windowNames(tool);
+  const recent = projection.dropEvents.slice(0, 8);
+  const latest = recent[0];
+  if (!latest) return null;
+
+  // Each row is one window. Simultaneous drops may reflect the same requests.
+  const reading = (event: typeof latest) => (
+    <>
+      <time dateTime={new Date(event.timestamp * 1000).toISOString()}>{Fmt.reset(event.timestamp)}</time>
+      <span className="native-drop-window" style={{ color: seriesColor(tool, event.window) }}>{L(event.window)}</span>
+      <b>{L("%@ 个百分点", `−${Number(event.drop.toFixed(2))}`)}</b>
+    </>
+  );
   return (
-    <VStack gap={8}>
-      <span style={{ fontSize: fs(12), fontWeight: 700, color: T.primary }}>{L("最近额度变化")}</span>
-      {projection.dropEvents.length === 0 ? (
-        <span style={{ fontSize: fs(10), color: T.tertiary }}>{L("当前时间范围内还没有检测到额度下降")}</span>
-      ) : (
-        projection.dropEvents.slice(0, 8).map((event) => (
-          <HStack key={event.id} gap={8} style={{ flexWrap: "wrap" }}>
-            <span style={{ fontSize: fs(9.5), fontFamily: MONO, color: T.tertiary, minWidth: 40, flex: "none" }}>
-              {isToday(event.timestamp) ? hhmm(event.timestamp) : Fmt.reset(event.timestamp)}
-            </span>
-            {/* 列宽按这个工具最长的窗口名来定：译文（Semaine · Fable）比中文长，各行也要对齐 */}
-            <WidestOf samples={names.map((name) => L(name))} style={{ minWidth: 42, fontSize: fs(9.5), fontWeight: 600, color: rgba(toolTint(tool)) }}>
-              {L(event.window)}
-            </WidestOf>
-            <span
-              style={{
-                fontSize: fs(10.5),
-                fontWeight: 600,
-                fontFamily: MONO,
-                color: T.primary,
-                width: 54,
-                flex: "none",
-                textAlign: "right",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {`-${percent1(event.drop)}`}
-            </span>
-            <span style={{ fontSize: fs(9.5), color: T.tertiary, whiteSpace: "nowrap", flex: "none" }}>{L("%@ 分钟", event.durationMinutes)}</span>
-            <ActivityText activity={event.activity} />
-            <Spacer />
-          </HStack>
-        ))
-      )}
-    </VStack>
+    <details className="native-drops" key={tool}>
+      <summary>
+        <ChevronRight size={15} aria-hidden="true" />
+        <strong>{L("最近 %@ 条下降记录", recent.length)}</strong>
+        <span className="native-drop-latest">{reading(latest)}</span>
+      </summary>
+      <ol>
+        {recent.map(event => (
+          <li key={event.id}>
+            {reading(event)}
+            <span>{L("间隔 %@ 分钟", event.durationMinutes)}</span>
+            {event.activity.length > 0 && (
+              <span className="native-drop-activity">
+                {L("同分钟活动")} {event.activity.map(item => item.model).join(" · ")}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

@@ -60,7 +60,7 @@ function Header({ mode, setMode }: { mode: PanelMode; setMode: (m: PanelMode) =>
   return (
     <header className="ql-top">
       <button className="ql-brand" title={L("订阅总览")} aria-label="QuotaLens" onClick={() => setMode("accounts")}>
-        <BrandMark /><span>QuotaLens</span><small className="ql-edition">{L("独立版")} 3.1.0</small>
+        <BrandMark /><span>QuotaLens</span><small className="ql-edition">{L("独立版")} 3.1.2</small>
       </button>
       <nav className="panel-navigation">
         {modes.map(([name, Glyph, title],i) => (
@@ -97,7 +97,7 @@ function QuickHeader({ range }: { range: RangeKey }) {
       <div className="quick-brand">
         <BrandMark quick />
         <div>
-          <span className="quick-title">QuotaLens <span>{L("独立版")} 3.1.0 · {L("快捷面板")}</span></span>
+          <span className="quick-title">QuotaLens <span>{L("独立版")} 3.1.2 · {L("快捷面板")}</span></span>
           <span className="quick-updated" style={{ fontSize: fs(9.5) }}>{lastUpdated}</span>
         </div>
       </div>
@@ -160,7 +160,7 @@ function Footer({ mode, range, copy }: { mode: PanelMode; range: RangeKey; copy:
   const { usage, lastUpdated, refresh } = useUsageStore();
   return (
     <footer className="panel-footer">
-      <span className="footer-note">{mode === "settings" ? "QuotaLens " + L("独立版") + " 3.1.0 · Based on Tokei by cclank" : L("成本按 API 价估算,非订阅实付")}</span>
+      <span className="footer-note">{mode === "settings" ? "QuotaLens " + L("独立版") + " 3.1.2 · Based on Tokei by cclank" : L("成本按 API 价估算,非订阅实付")}</span>
       <div className="footer-actions">
         {mode === "cards" && usage && <FooterButton
           icon={copy.state.footer ? Check : CopyIcon}

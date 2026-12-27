@@ -2110,3 +2110,29 @@
 "对比结果" = "Comparison";
 "名称一致" = "Same name";
 "名称不同" = "Different name";
+
+/* Quota estimates and interval history */
+"有效降幅 %@ / 3 个百分点" = "Eligible drop %@ / 3 percentage points";
+"%@/3 百分点" = "%@/3 pp";
+"已排除 %@ 段短时回升" = "Excluded brief rebounds · %@";
+"%@ 段降幅未用于估值" = "Drops omitted from the estimate · %@";
+"账号今日 API 用量" = "Today's API equivalent for this account";
+"账号用量按本地自然日统计。自动估值只用同一额度窗口内可核对的降幅和费用。" = "Daily usage follows your local calendar. Estimates use only verified quota drops and costs in the same window.";
+"返回全图" = "Full range";
+"%@ 个百分点" = "%@ pp";
+"最近 %@ 条下降记录" = "Latest quota drops · %@";
+"间隔 %@ 分钟" = "%@ min apart";
+"同分钟活动" = "Activity in the same minute";
+"每 %@ 分钟" = "Every %@ min";
+"还没有可比较的相邻读数。" = "No adjacent readings to compare yet.";
+"按后一次采样时间统计相邻读数的降幅，单位为百分点。跳过重置、异常波动和过长间隔。横线表示缺少可比较的读数。" = "Drops are counted in percentage points at the later reading. Resets, unstable readings and long gaps are excluded. A dash means no comparable readings.";
+"时段消耗" = "Usage by period";
+"百分点" = "pp";
+"点击柱形放大曲线" = "Select a bar to zoom in";
+"无可比读数" = "No comparable readings";
+"降幅最大" = "Largest drop";
+"所选时段" = "Selected period";
+"个百分点" = "pp";
+"%@ 次下降" = "Drops · %@";
+"%@ 个采样点" = "Samples · %@";
+"数据来源" = "Data source";

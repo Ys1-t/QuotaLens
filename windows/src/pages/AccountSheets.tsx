@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChartNoAxesCombined, Check, ChevronDown, History, Link2, PencilLine, ShieldCheck, X } from "lucide-react";
 import { accountProfile, positive, sumModels, type Account, type Platform, type Snapshot } from "../lib/accountUsage";
-import { useAccountMeter, type AccountTarget, type OpenCurve } from "../lib/accountMeter";
+import { fluctuationNote, useAccountMeter, type AccountTarget, type OpenCurve } from "../lib/accountMeter";
 import { L } from "../lib/i18n";
 import { availableReading, recentReading, sourceName, windowName } from "../lib/quotaSources";
 import { grouped, human, reset } from "../lib/fmt";
@@ -68,6 +68,7 @@ function AccountDetail({ account, data, selected, offline, now, rangeTitle, clos
   const profile = accountProfile(data,account);
   const { prefs, save, windows, platform, active, models, badge, planTitle, pool, value, remaining, fee, sum,
     old, previousOnly, reason, state, name, formula } = useAccountMeter(account, profile, now, key, offline);
+  const fluctuations = platform === "codex" && remaining != null && !value?.manual ? fluctuationNote(pool) : null;
   return <Sheet title={L("账号详情")} onClose={close}>
       <div className={"aq-detail " + platform}>
         <div className="aq-detail-id">
@@ -103,7 +104,9 @@ function AccountDetail({ account, data, selected, offline, now, rangeTitle, clos
             {!value && <span>{reason}</span>}
             {value?.month != null && <span>{L("按周额度持续用满，30 天约 %@", money(value.month))}</span>}
             {value && <strong>{L("美元金额为 API 等价估值，订阅余量看上方百分比。")}</strong>}
-            {pool?.skipped ? <span>{L("已排除 %@ 段缺失或冲突的记录", String(pool.skipped))}</span> : null}
+            {pool?.skipped ? <span>{fluctuations ? L("%@ 段降幅未用于估值", String(pool.skipped))
+              : L("已排除 %@ 段缺失或冲突的记录", String(pool.skipped))}</span> : null}
+            {fluctuations && <span>{fluctuations}</span>}
           </div>
         </section>
         <div className="aq-detail-actions">

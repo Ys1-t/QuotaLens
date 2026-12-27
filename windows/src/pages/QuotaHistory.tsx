@@ -1,7 +1,8 @@
 // 账号额度使用独立的账号、窗口采样。原生工具快照保留周期、模型活动和长期账本。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { accountCurves, hasReadings, pickCurveAccount, pickCurvePool, type CurveAccount } from "../lib/accountCurve";
-import { displayReport, isCommittedRefresh, loadAccounts, recentReport, type Snapshot } from "../lib/accountUsage";
+import { displayReport, isCommittedRefresh, loadAccounts, recentReport, sameScan, type Snapshot } from "../lib/accountUsage";
+import { subtotal } from "../lib/subscription";
 import { L } from "../lib/i18n";
 import { usePrefsVersion } from "../lib/prefs";
 import { displayAccounts, useAccountDisplay } from "../lib/accountDisplay";
@@ -12,7 +13,7 @@ import { accountHistory, historyAccountID, historyAccountIDs, useQuotaHistory, t
 import { useUsageStore } from "../lib/store";
 import { Card, HStack, VStack } from "../ui/kit";
 import { fs, T } from "../ui/theme";
-import { dayKey, MiniSegmented, quotaSelect } from "./quotaHistory/chartKit";
+import { dayKey, quotaSelect } from "./quotaHistory/chartKit";
 import { AccountCurve } from "./quotaHistory/AccountCurve";
 import { CycleSection } from "./quotaHistory/CycleSection";
 import {
@@ -84,25 +85,29 @@ function Controls({ tool, setTool, span, setSpan, source, setSource, hasAccounts
   const daily = showsDailyTokens(span);
   const short = source === "account" || tool === "Antigravity";
   return (
-    <HStack gap={10} style={{ flexWrap: "wrap" }}>
-      <VStack gap={2} style={{ flex: "1 0 auto" }}>
-        <span style={{ fontSize: fs(14), fontWeight: 700, color: T.primary, whiteSpace: "nowrap" }}>{L("额度轨迹")}</span>
-        {source === "native" && !accountTrace && <span style={{ fontSize: fs(9.5), color: T.tertiary }}>
+    <header className="qc-toolbar">
+      <div>
+        <h1>{L("额度曲线")}</h1>
+        {source === "native" && !accountTrace && <span>
           {daily ? L("按天聚合 · 真实 token 消耗") : L("按分钟聚合 · 剩余额度")}
         </span>}
-      </VStack>
-      <HStack gap={10} style={{ flexWrap: "wrap" }}>
+      </div>
+      <div className="qc-filters">
         {!daily && <>
-          <select aria-label={L("额度轨迹")} value={tool} onChange={event => setTool(event.target.value as QuotaHistoryTool)} style={{ ...quotaSelect, width: 130 }}>
+          <select aria-label={L("额度轨迹")} value={tool} onChange={event => setTool(event.target.value as QuotaHistoryTool)}>
             {QUOTA_HISTORY_TOOLS.map(value => <option key={value} value={value}>{value}</option>)}
           </select>
-          {hasAccounts && <MiniSegmented<Source> width={216} value={source} onChange={setSource} options={[
-            { value: "account", label: L("账号额度") }, { value: "native", label: L("工具快照") }]} />}
+          {hasAccounts && <div role="group" className="qc-toggle" aria-label={L("数据来源")}>
+            <button type="button" aria-pressed={source === "account"} onClick={() => setSource("account")}>{L("账号额度")}</button>
+            <button type="button" aria-pressed={source === "native"} onClick={() => setSource("native")}>{L("工具快照")}</button>
+          </div>}
         </>}
-        <MiniSegmented width={short ? 148 : 216} value={span} onChange={setSpan}
-          options={SPANS.filter(value => !short || !showsDailyTokens(value)).map((value) => ({ value, label: spanLabel(value) }))} />
-      </HStack>
-    </HStack>
+        <div role="group" className="qc-toggle qc-ranges" aria-label={L("时间范围")}>
+          {SPANS.filter(value => !short || !showsDailyTokens(value)).map(value =>
+            <button type="button" key={value} aria-pressed={span === value} onClick={() => setSpan(value)}>{spanLabel(value)}</button>)}
+        </div>
+      </div>
+    </header>
   );
 }
 
@@ -280,7 +285,8 @@ export function snapshotFallback({ tool, options, choice, hidden, points, now, s
   return { missing: false, selected, accounts, windowKey, activity } as const;
 }
 
-export function SnapshotAccountCurve({ fallback, tool, now, span, select }: {
+export function SnapshotAccountCurve({ fallback, tool, now, span, select, today }: {
+  today?: string;
   fallback: Extract<ReturnType<typeof snapshotFallback>, { missing: false }>;
   tool: QuotaHistoryTool; now: number; span: QuotaHistorySpan; select: (id: string, key?: string) => void;
 }) {
@@ -288,7 +294,7 @@ export function SnapshotAccountCurve({ fallback, tool, now, span, select }: {
     <span data-quota-source="account" style={{ color: T.secondary, fontSize: fs(11) }}>
       {L("此时段没有 %@ 的工具额度快照，曲线仅显示所选账号和窗口的读数。", tool)}
     </span>
-    <AccountCurve key={tool + fallback.selected.account.id} selected={fallback.selected} accounts={fallback.accounts}
+    <AccountCurve key={tool + fallback.selected.account.id} selected={fallback.selected} accounts={fallback.accounts} today={today}
       windowKey={fallback.windowKey} select={select} tool={tool} now={now} start={now - span * 3600}
       span={{ axisStride: axisStride(span), axisShowsDate: span >= 168 }} />
     {fallback.activity && <ActivitySection projection={fallback.activity} toolScope={tool} />}
@@ -333,6 +339,13 @@ function HistoryView({ initialAccount }: PageProps) {
     tool, options, choice, hidden: display.hidden, points, now, span, native: choices.tools,
   }) : undefined;
   const missing = missingAccount || fallback?.missing;
+  // Today's usage is for this account across all its pools, separate from calibration.
+  // Only use the matching snapshot. No new scans when a chart range changes.
+  const displayed = (source === "account" ? selected : fallback?.selected)?.account;
+  const day = sameScan(snapshot, "today");
+  const today = displayed && !day?.incomplete?.includes(displayed.platform)
+    ? day?.accounts.find(a => a.id === displayed.id && a.platform === displayed.platform) : undefined;
+  const dayAmount = today?.models.length ? subtotal(today.models) : undefined;
   const loading = !snapshot && status === "loading" && choice.source !== "native";
   const select = (id: string, key?: string) => choose({ tool, source, id, key });
   return (
@@ -342,7 +355,7 @@ function HistoryView({ initialAccount }: PageProps) {
         setSpan(value);
       }} source={source} setSource={source => choose({ ...choice, source, tool })}
         accountTrace={!!fallback} hasAccounts={options.length > 0 || !!missing} />
-      {status === "loading" && <span role="status" style={{ color: T.secondary, fontSize: fs(11) }}>
+      {status === "loading" && !snapshot && <span role="status" style={{ color: T.secondary, fontSize: fs(11) }}>
         {L("正在读取账号额度…")}
       </span>}
       {status === "error" && <HStack gap={10} style={{ flexWrap: "wrap", color: T.secondary, fontSize: fs(11) }}>
@@ -356,11 +369,11 @@ function HistoryView({ initialAccount }: PageProps) {
       </HStack>}
       {fallback?.missing && fallback.activity && <ActivitySection projection={fallback.activity} toolScope={tool} />}
       {!loading && !missing && (source === "account" && selected
-        ? <AccountCurve key={tool + selected.account.id} selected={selected} accounts={options} windowKey={choice.key}
+        ? <AccountCurve key={tool + selected.account.id} selected={selected} accounts={options} windowKey={choice.key} today={dayAmount}
             select={select} tool={tool} now={now} start={now - span * 3600}
             span={{ axisStride: axisStride(span), axisShowsDate: span >= 168 }} />
         : fallback && !fallback.missing
-          ? <SnapshotAccountCurve fallback={fallback} tool={tool} now={now} span={span} select={select} />
+          ? <SnapshotAccountCurve fallback={fallback} tool={tool} now={now} span={span} select={select} today={dayAmount} />
           : <NativeHistory quota={quota} tool={tool} span={span} points={points} now={now} choices={choices} />)}
     </VStack>
   );

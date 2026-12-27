@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { usePanelState } from "../lib/panelMemory";
 import { ArrowDownWideNarrow, ChevronDown, Link2, Pin, RefreshCw } from "lucide-react";
 import { accountProfile, poolValue, type Account, type Pool, type Snapshot } from "../lib/accountUsage";
+import { estimateProgressLabels, fluctuationNote } from "../lib/accountMeter";
 import { connection, perform, refreshStatus, type QuotaAction } from "../lib/quotaActions";
 import { usePref } from "../lib/prefs";
 import { compareKeys, comparing, COMPARE, headroom, inFamily, nextReset, orderQuotaRows, ORDER_KEYS, priorReading, quotaTracks, type QuotaOrder, type Track } from "../lib/quotaList";
@@ -51,8 +52,13 @@ function TrackLine({ track, account, name, live, now, limit, onCurve, sort, manu
   const next = nextReset([short, long], now, p => !priorReading(account, p, now, live)) ?? nextReset([short, long], now);
   const value = long && poolValue(account.platform,long,now,manual?.[long.key]);
   const old = long && priorReading(account,long,now,live);
-  const reason = long && !value && validBalance(long,now) ?
-    antigravityEstimateIssue(long) || (long.reason ? localized(long.reason) : L("等待足够的同周期样本")) : undefined;
+  const pending = long && !value && validBalance(long,now) ? long : undefined;
+  const codex = account.platform === "codex" && pending;
+  const progress = codex ? estimateProgressLabels(codex) : null;
+  const reason = pending ? [
+    progress?.full || antigravityEstimateIssue(pending) || (pending.reason ? localized(pending.reason) : L("等待足够的同周期样本")),
+    codex && fluctuationNote(codex)
+  ].filter(Boolean).join(" · ") : undefined;
   const hint = value && long ? [windowName(long.key), value.manual ? L("手填参照") : L("API 等价估值"),
     L("满额估值") + " " + money(value.full), L("已用估值") + " " + spentMoney(value),
     value.tokens != null && value.remainingTokens != null ?
@@ -67,7 +73,7 @@ function TrackLine({ track, account, name, live, now, limit, onCurve, sort, manu
     <span className="qv-amount" data-old={old} title={hint}>
       {value ? (value.manual ? L("手填") + " " : "≈ ") + money(value.left) : reason ?
         <button type="button" className="qv-reason" onClick={toggleDetail}
-          aria-label={[name,trackName(track),L("待估值"),reason].join(" · ")}>{L("待估值")}</button> : "—"}
+          aria-label={[name,trackName(track),L("待估值"),reason].join(" · ")}>{progress?.compact ?? L("待估值")}</button> : "—"}
     </span>
     <span className="qv-next" data-label={L("下次重置")} data-old={next && priorReading(account,next,now,live)}
       title={resets.join("\n") || L("未提供重置时间")}>

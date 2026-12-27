@@ -525,20 +525,99 @@ def _exclude_rounding_conflicts(points, sources):
         return points, []
     trusted, excluded = [points[0]], []
     deadline = points[0][2]
-    for i in range(1, len(points) - 1):
+    i = 1
+    while i < len(points):
         at, value, end = points[i]
-        right, rebound, confirmed = points[i+1]
-        if (sources.get(at) == "imported" and sources.get(right) in {"codex-log", "codex-cli"}
-                and right-at <= 120 and trusted[-1][1] == rebound == value+1
-                and type(deadline) is int and type(confirmed) is int
-                and deadline > right and abs(deadline-confirmed) <= 120
-                and (end is None or (type(end) is int and abs(end-confirmed) <= 120))):
-            excluded.append(at)
-            continue
+        if sources.get(at) == "imported" and trusted[-1][1] == value+1 and type(deadline) is int:
+            # Several copies of the same dip are one observation conflict.
+            # Measure the timeout from the first, and check *every* deadline.
+            j = i + 1
+            while j < len(points) and points[j][1] == value and sources.get(points[j][0]) == "imported":
+                j += 1
+            if j < len(points):
+                right, rebound, confirmed = points[j]
+                if (sources.get(right) in {"codex-log", "codex-cli"}
+                        and right-at <= 120 and rebound == value+1
+                        and type(confirmed) is int and deadline > right and abs(deadline-confirmed) <= 120
+                        and all(d is None or (type(d) is int and abs(d-confirmed) <= 120)
+                                for _, _, d in points[i:j])):
+                    excluded.append(at)
+                    i = j
+                    continue
         trusted.append(points[i])
         deadline = end or deadline
-    trusted.append(points[-1])
+        i += 1
     return trusted, excluded
+
+
+def _exclude_brief_rises(points, duration, now, sources=None):
+    """Exclude short reversals from pricing, without changing the raw trace.
+
+    Late imports sometimes repeat the return before the next native snapshot.
+    They cannot prove a reset or a return. Require matching native anchors when
+    looking past such a row. A dispute invalidates the entire crossing decline.
+    """
+    kept, disputed = [points[0]], []
+    gap = min(duration // 2, _MAX_COST_GAP)
+    source = (sources or {}).get
+    native = {"codex-log", "codex-cli"}
+
+    def undated_import(point):
+        return point[2] is None and source(point[0]) == "imported"
+
+    i = 1
+    while i < len(points):
+        first, high, _ = points[i]
+        baseline = kept[-1][1]
+        if not 0 < high - baseline <= 2:
+            kept.append(points[i])
+            i += 1
+            continue
+        # An imported duplicate at the end of a plateau must not hide the
+        # native baseline. Never look back across a different percentage.
+        anchor = len(kept) - 1
+        while anchor and undated_import(kept[anchor]) and kept[anchor-1][1] == baseline:
+            anchor -= 1
+        left, _, reset = kept[anchor]
+        if type(reset) is not int or not now < reset <= left + duration or first - left > gap:
+            kept.append(points[i])
+            i += 1
+            continue
+
+        mixed = anchor != len(kept) - 1
+        confirmed = False
+        lowest = baseline
+        j = i
+        while j < len(points):
+            at, value, deadline = points[j]
+            if at - first > 120 or at - left > gap or value - baseline > 2:
+                break
+            if undated_import(points[j]):
+                # An import cannot extend the clock. A lower reading needs
+                # corroboration too, never extrapolate over a large jump.
+                if baseline - value > 2:
+                    break
+                mixed = True
+                lowest = min(lowest, value)
+            elif type(deadline) is not int or deadline != reset:
+                break
+            elif value <= baseline:
+                confirmed = value <= lowest and (not mixed or source(at) in native)
+                break
+            j += 1
+        pending = j == len(points) and now - first < 120 and now - left <= gap
+        if (confirmed or pending) and (not mixed or source(left) in native):
+            disputed.append(first)
+            if pending:
+                break  # Keep the actual latest balance, price only up to the baseline.
+            kept.append(points[j])
+            i = j + 1
+            continue
+        # Keep the disqualifying reading, too. Otherwise e.g. 42 → 43 → 45
+        # could be reclassified on the next pass as a separate 43 → 45 rise.
+        kept.extend(points[i:j+1])
+        i = j + 1
+    return kept, disputed
 
 
 def window_stats(key, samples, events: list[Event], now: int, unowned: list[int] | None = None,
@@ -579,6 +658,7 @@ def window_stats(key, samples, events: list[Event], now: int, unowned: list[int]
                     result["validUntil"] = end
                 break
     points, disputed = _exclude_rounding_conflicts(points, sources)
+    points, rises = _exclude_brief_rises(points, duration, now, sources)
     series = []
     reset = None
     # Walk backwards from the last observation. Stop at a replenishment or reset transition.
@@ -598,6 +678,9 @@ def window_stats(key, samples, events: list[Event], now: int, unowned: list[int]
     result["history"] = [list(p) for p in series[:-1:stride]] + [list(series[-1])]
     if (latest_end or result.get("validUntil") or stamp + duration) <= now:
         return dict(result, expired=True, reason="上次读数已过期，请刷新账号额度")
+    if rises and (count := len(rises) - bisect_right(rises, series[0][0])):
+        result["excludedFluctuations"] = count
+        disputed.extend(rises)
     if len(series) < 2:
         return dict(result, reason="等待同一周期的下一次额度变化")
     times = [e.at for e in events]

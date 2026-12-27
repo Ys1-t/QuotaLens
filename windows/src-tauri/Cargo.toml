@@ -1,6 +1,6 @@
 [package]
 name = "tokei"
-version = "3.1.0"
+version = "3.1.2"
 description = "QuotaLens 独立版 · 多账号订阅额度与用量统计"
 authors = ["cclank"]
 edition = "2021"

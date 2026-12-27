@@ -18,7 +18,7 @@ export type Pool = {
   key: string; label: string; remaining: number | null; observedAt: number | null; resetAt: number | null;
   history: [number, number][]; trace?: [number, number][]; traceBreaks?: number[]; sampleCost: number | null; sampleDrop: number | null;
   sampleCount?: number; manualCount?: number; skipped?: number; sampleTokens: number; reason: string; expired?: boolean;
-  estimateIssue?: string; issueCount?: number;
+  estimateIssue?: string; issueCount?: number; excludedFluctuations?: number;
 };
 export type Account = {
   pendingLogin?: boolean; cliActive?: boolean;

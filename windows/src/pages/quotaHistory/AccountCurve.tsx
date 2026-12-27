@@ -1,95 +1,121 @@
+import { useId, useState } from "react";
+import { ChevronDown, Clock3, Info, TimerReset } from "lucide-react";
 import { curveBalance, pickCurvePool, type CurveAccount, type CurvePool } from "../../lib/accountCurve";
-import type { Account, AccountPrefs } from "../../lib/accountUsage";
-import { credits, reset } from "../../lib/fmt";
-import { money, percent, spentMoney } from "../../lib/subscription";
-import { L } from "../../lib/i18n";
-import { getPref } from "../../lib/prefs";
-import { Card, HStack, VStack } from "../../ui/kit";
-import { fs } from "../../ui/theme";
-import { quotaSelect } from "./chartKit";
+import { estimateProgress, fluctuationNote } from "../../lib/accountMeter";
+import { antigravityEstimateIssue } from "../../lib/antigravityAccountQuota";
+import type { Account } from "../../lib/accountUsage";
+import { reset } from "../../lib/fmt";
+import { accountName, accountPrefs, money, percent, spentMoney } from "../../lib/subscription";
+import { L, data as localized } from "../../lib/i18n";
+import { recentReading, sourceName, windowName } from "../../lib/quotaSources";
+import PlatformMark from "../../ui/PlatformMark";
 import AccountTrend from "./AccountTrend";
-import { sourceName, windowName } from "../../lib/quotaSources";
-import { ChangesSection, toolTint } from "./curveSections";
-import { projectAccountCurve, type QuotaHistoryTool } from "./projection";
+import type { QuotaHistoryTool } from "./projection";
 import type { QuotaChartSpan } from "./QuotaChart";
 
-const prefs = (a: Account) => getPref<AccountPrefs>("aq-v1-" + a.id, {});
-const subtle = { fontSize: fs(11), color: "var(--secondary)" };
-
-function Metric({ title, value, color }: { title: string; value: string; color?: string }) {
-  return <VStack gap={4} style={{ flex: "1 0 auto" }}>
-    <span style={subtle}>{title}</span>
-    <strong style={{ color: color ?? "var(--ink)", fontSize: fs(17), fontFamily: "var(--display)" }}>{value}</strong>
-  </VStack>;
-}
-
-function AccountBalance({ account, series, now }: { account: Account; series: CurvePool; now: number }) {
+function Balance({ account, series, now, today }: {
+  account: Account; series: CurvePool; now: number; today?: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const evidenceId = useId();
   const { samples, pool } = series;
   const last = samples[samples.length - 1];
-  const balance = curveBalance(account.platform, pool, now, prefs(account)?.manual?.[pool.key]);
+  const balance = curveBalance(account.platform, pool, now, accountPrefs(account)?.manual?.[pool.key]);
   const value = balance?.value;
-  const method = value?.manual ? L("手填参照") : pool.manualCount ? L("含手动补录") : L("按样本估算");
   if (!balance && !last) return null;
   const remaining = balance?.remaining ?? last.remaining;
-  return <VStack gap={10} style={{ paddingTop: 12, borderTop: "1px solid var(--edge)" }}>
-    <HStack gap={14} style={{ flexWrap: "wrap" }}>
-      <Metric title={balance ? L("%@剩余", windowName(pool.key,pool.label)) : L("最近读数")} value={credits(remaining) + "%"}
-        color={balance ? "var(--blue)" : "var(--secondary)"} />
-      <Metric title={L("重置时间")} value={!balance ? L("上次读数已过期")
-        : balance.resetAt ? reset(balance.resetAt) : L("未提供重置时间")} />
-      {value && <>
-        <Metric title={L("满额估值")} value={"≈ " + money(value.full)} />
-        <Metric title={L("已用估值")} value={"≈ " + spentMoney(value)} />
-        <Metric title={L("剩余估值")} value={"≈ " + money(value.left)} color="var(--positive)" />
-      </>}
-    </HStack>
-    <div style={{ height: 5, background: "var(--soft)", borderRadius: 4, overflow: "hidden" }}>
-      <div style={{ height: "100%", width: remaining + "%", background: balance ? "var(--blue)" : "var(--secondary)" }} />
+  const active = balance && recentReading(pool, now, account.imported);
+  const method = value?.manual ? L("手填参照") : pool.manualCount ? L("含手动补录") : L("按样本估算");
+  const note = balance && !value?.manual ? fluctuationNote(pool) : null;
+  const formula = value && !value.manual && pool.sampleCost && pool.sampleDrop
+    ? L("样本成本 %@ ÷ 有效降幅 %@ ≈ %@", money(pool.sampleCost), percent(pool.sampleDrop), money(value.full))
+    : null;
+  const reason = !value && balance && (estimateProgress(pool) || antigravityEstimateIssue(pool) ||
+    (pool.reason ? localized(pool.reason) : L("暂无足够样本估算金额")));
+  const details = !!(formula || note || today || value?.manual || pool.manualCount || pool.skipped);
+  return <>
+    <div className="qc-metrics" data-valued={!!value}>
+      <div className="qc-main" data-live={!!active}>
+        <svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true">
+          <circle cx="25" cy="25" r="21" fill="none" stroke="var(--edge)" strokeOpacity=".63" strokeWidth="5"/>
+          {remaining > 0 && <circle cx="25" cy="25" r="21" pathLength="100" fill="none"
+            stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray={remaining+" 100"} transform="rotate(-90 25 25)"/>}
+        </svg>
+        <div><span>{active ? L("%@剩余",windowName(pool.key,pool.label)) : L("最近读数")}</span>
+          <strong>{percent(remaining)}</strong></div>
+      </div>
+      <div className="qc-stat">
+        <span><TimerReset size={14}/>{L("重置时间")}</span>
+        {balance?.resetAt ? <strong>{reset(balance.resetAt)}</strong> :
+          <em>{balance ? L("未提供重置时间") : L("上次读数已过期")}</em>}
+      </div>
+      {value ? <>
+        <div className="qc-stat"><span>{L("满额估值")}</span><strong>{money(value.full)}</strong></div>
+        <div className="qc-stat"><span>{L("已用估值")}</span><strong>{spentMoney(value)}</strong></div>
+        <div className="qc-stat qc-left"><span>{L("剩余估值")}</span><strong>{money(value.left)}</strong></div>
+      </> : <div className="qc-stat qc-wait">
+        <span>{balance ? L("待估值") : L("已过期")}</span>
+        <em>{reason || L("旧窗口已结束，等待新的额度读数。")}</em>
+      </div>}
     </div>
-    <HStack gap={8} style={{ ...subtle, flexWrap: "wrap", justifyContent: "space-between" }}>
-      <span>{sourceName(pool.source)} · {L("采样 %@", reset(balance?.observedAt ?? last.timestamp))}</span>
-      {balance && <span>{value && !value.manual && !pool.manualCount && pool.sampleCost && pool.sampleDrop
-        ? L("样本成本 %@ ÷ 有效降幅 %@ ≈ %@", money(pool.sampleCost), percent(pool.sampleDrop), money(value.full))
-        : value ? method : L("暂无足够样本估算金额")}</span>}
-    </HStack>
-  </VStack>;
+    <div className="qc-foot">
+      <span><Clock3 size={13}/>{sourceName(pool.source)} · {L("采样 %@",reset(balance?.observedAt ?? last.timestamp))}</span>
+      {value && <span className="qc-method">{method}</span>}
+      {note && <span className="qc-note">{note}</span>}
+      {details && <button type="button" className="qc-details" aria-expanded={expanded}
+        aria-controls={evidenceId} onClick={() => setExpanded(v => !v)}>
+        <Info size={13}/>{L("估值依据")}<ChevronDown size={13}/>
+      </button>}
+      {details && <div className="qc-evidence" hidden={!expanded} id={evidenceId}>
+          {value?.manual && <span>{L("手填参照")} · {money(value.full)}</span>}
+          {formula && <span>{formula}</span>}
+          {!!balance && !value?.manual && !!pool.skipped && <span>{L("%@ 段降幅未用于估值", pool.skipped)}</span>}
+          {today && <span>{L("账号今日 API 用量")} · <b>{today}</b></span>}
+          <p>{L("账号用量按本地自然日统计。自动估值只用同一额度窗口内可核对的降幅和费用。")}</p>
+      </div>}
+    </div>
+  </>;
 }
 
-export function AccountCurve({ accounts, selected, select, tool, now, start, span, windowKey }: {
+export function AccountCurve({ accounts, selected, select, tool, now, start, span, windowKey, today }: {
   accounts: CurveAccount[]; selected: CurveAccount; select: (id: string, key?: string) => void;
   tool: QuotaHistoryTool; now: number; start: number; span: QuotaChartSpan; windowKey?: string;
+  today?: string;
 }) {
   const { account, pools } = selected;
   const series = pickCurvePool(pools, now, windowKey);
   const label = series ? windowName(series.pool.key,series.pool.label) : "";
-  const projection = projectAccountCurve(series?.samples ?? [], label, start);
-  const count = projection.hoverSamples.length;
-  return <>
-    <Card tint={toolTint(tool)}>
-      <VStack gap={12}>
-        <HStack gap={8} style={{ flexWrap: "wrap" }}>
-          <select aria-label={L("账号")} value={account.id} onChange={event => select(event.target.value)}
-            style={{ ...quotaSelect, flex: "1 1 180px", minWidth: 0 }}>
+  const hasSamples = series?.samples.some(p => p.timestamp >= start && p.timestamp <= now);
+  return <div className="qc-view" data-tool={tool}>
+    <section className="qc-card qc-balance">
+      <header className="qc-picker">
+        <label className="qc-account-picker">
+          <PlatformMark platform={account.platform} />
+          <b>{accountName(account)}</b><ChevronDown size={15}/>
+          <select aria-label={L("账号")} value={account.id} onChange={e => select(e.target.value)}>
             {accounts.map(({ account: a }) => <option key={a.id} value={a.id}>
-              {[prefs(a)?.alias || a.label, a.plan, a.id.slice(0, 4), a.active && L("当前账号")].filter(Boolean).join(" · ")}
+              {[accountName(a),a.plan,a.id.slice(0,4),a.active && L("当前账号")].filter(Boolean).join(" · ")}
             </option>)}
           </select>
-          {series && <select aria-label={L("额度窗口")} value={series.pool.key}
-            onChange={event => select(account.id, event.target.value)} style={{ ...quotaSelect, flex: "0 1 176px" }}>
+        </label>
+        <span className="qc-identity">{account.plan} · {account.id.slice(0,4)}</span>
+        {account.active && <span className="qc-active">{L("当前账号")}</span>}
+        {series && <label className="qc-window">
+          <span>{label}</span><ChevronDown size={14}/>
+          <select aria-label={L("额度窗口")} value={series.pool.key}
+            onChange={e => select(account.id, e.target.value)}>
             {pools.map(({ pool }) => <option key={pool.key} value={pool.key}>{windowName(pool.key,pool.label)}</option>)}
-          </select>}
-        </HStack>
-        {series && <AccountBalance account={account} series={series} now={now} />}
-      </VStack>
-    </Card>
-    <Card tint={toolTint(tool)}>
-      <VStack gap={10}>
-        {count > 0 ? <AccountTrend key={series!.pool.key} samples={series!.samples} start={start}
-          end={now} span={span} label={label} /> : <span style={subtle}>{series?.samples.length
+          </select>
+        </label>}
+      </header>
+      {series && <Balance key={series.pool.key} account={account} series={series} now={now} today={today} />}
+    </section>
+    <section className="qc-card qc-chart">
+      {series && hasSamples ? <AccountTrend key={series.pool.key + "/" + (now-start)}
+        samples={series.samples} start={start} end={now} span={span} label={label}/> :
+        <span className="qc-empty">{series?.samples.length
           ? L("此时段没有额度读数，可切换到更长的时间范围。")
           : L("最近 7 天暂无读数，可在「账号额度」页刷新。")}</span>}
-      </VStack>
-    </Card>
-    {projection.dropEvents.length > 0 && <ChangesSection tool={tool} projection={projection} />}
-  </>;
+    </section>
+  </div>;
 }
