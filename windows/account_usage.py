@@ -232,6 +232,16 @@ class Event:
     recovered_key: bytes | None = None
 
 
+@dataclass(slots=True)
+class _ModelEvent(Event):
+    """Extra evidence only for the on-demand local version report."""
+    requested: str | None = None
+    direct: bool = False
+    public_owner: dict | None = None
+    # Volatile lookup only, never part of the accounting key or public payload.
+    legacy: tuple | None = None
+
+
 def cockpit_events(folder: Path, start: int, now: int):
     with database(folder / "codex_session_usage.sqlite") as db:
         for row in db.execute("""SELECT timestamp,instance_id,session_id,model,
@@ -291,7 +301,7 @@ def _newer_candidate(core, cache, start, after, now):
     return False
 
 
-def tokei_events(core, start: int, now: int, warnings: list[str], *, hints_only=False):
+def tokei_events(core, start: int, now: int, warnings: list[str], *, hints_only=False, model_versions=False):
     """Reuse Tokei's canonical segments, fork replay offsets and per-request speed tiers."""
     originals = core._SCAN_CACHE_FILE
     caches = [Path(originals), Path(core.HOME) / ".tokei" / "cache" / "scan_cache.json"]
@@ -335,6 +345,7 @@ def tokei_events(core, start: int, now: int, warnings: list[str], *, hints_only=
                 if not completeness and best - start > 2 * DAY:
                     only_hints = not _newer_candidate(core, cache, start, best, now)
             seen = set()
+            legacy_sources = {} if model_versions else None
             events = []
             missing = 0
             for path, entry in cache.items():
@@ -359,6 +370,10 @@ def tokei_events(core, start: int, now: int, warnings: list[str], *, hints_only=
                             continue
                         if len(row) > 12 and row[12]:
                             if row[12] in seen:
+                                # A replay can have a different owning path, time or
+                                # context. Never upgrade just one copy of that digest.
+                                if legacy_sources is not None and row[12] in legacy_sources:
+                                    legacy_sources.pop(row[12]).legacy = None
                                 continue
                             seen.add(row[12])
                         model = row[11] or "unknown"
@@ -370,8 +385,24 @@ def tokei_events(core, start: int, now: int, warnings: list[str], *, hints_only=
                             model = reuse_label(model)
                         if isinstance(tier, str) and len(tier) <= 64:
                             tier = reuse_label(tier)
-                        events.append(Event(int(stamp), DEFAULT, session, model,
-                                            row[6], row[7], row[8], tier, routed=routed))
+                        if model_versions:
+                            # Older rows have only [11]. A response digest at [12] does
+                            # not prove that the underlying record included a model.
+                            raw = row[17] if len(row) > 17 else (None if routed else model)
+                            legacy = None
+                            if (12 < len(row) <= 17 and not routed and isinstance(row[0], str)
+                                    and len(row[0]) <= 40 and isinstance(row[12], str)
+                                    and re.fullmatch("[0-9a-f]{64}", row[12])):
+                                legacy = (path, row[12], row[0], tuple(row[2:6]), row[9])
+                            events.append(_ModelEvent(int(stamp), DEFAULT, session, model,
+                                row[6], row[7], row[8], tier, routed=routed,
+                                requested=reuse_label(raw) if isinstance(raw, str) and len(raw) <= 120 else None,
+                                direct=len(row) > 18 and row[18] is True, legacy=legacy))
+                            if legacy:
+                                legacy_sources[row[12]] = events[-1]
+                        else:
+                            events.append(Event(int(stamp), DEFAULT, session, model,
+                                                row[6], row[7], row[8], tier, routed=routed))
                 except (OSError, TypeError, ValueError, IndexError):
                     missing += 1
             if missing and not events:
@@ -740,16 +771,17 @@ def _prepare_codex(core, start, now):
 
 def collect_codex(core, home: Path, now: int, since: int, index, *, hourly: bool = False,
                   links: list[dict] | None = None, state: Path | None = None, db=None, _prepared=None,
-                  _token_observer=None, _periods=None) -> dict:
+                  _token_observer=None, _periods=None, _request_observer=None) -> dict:
     warnings = list(index.warnings)
     ranges = {None: (since, hourly), **(_periods or {})}
     first = min(cut for cut, _ in ranges.values())
+    observing = _token_observer is not None or _request_observer is not None
     floor = now - WEEK
     start = min(first, floor)
     if db is not None:
         from quota_local import load_codex
         # A concurrent refresh could have recorded the first 30-day drop during the scan.
-        if _token_observer is not None:
+        if observing:
             start = since
         elif _periods:
             floor = _codex_scan_start(db, now, now)
@@ -766,14 +798,14 @@ def collect_codex(core, home: Path, now: int, since: int, index, *, hourly: bool
             index.protect_links(links or [])
         # The tools graph has a native-only denominator. Never mix backup
         # rows into that owner breakdown without adding them to its total.
-        if _token_observer is None:
+        if not observing:
             from quota_cockpit_usage import merge_codex
             events, recovered = merge_codex(db, events, start, now)
             if recovered:
                 source = "QuotaLens + Cockpit"
                 warnings.append("含 Cockpit 补录的 Codex 请求，缺少速度档位时按标准价估算。")
         accounts, hist, origins, owners = load_codex(db, index, now, events, hints, warnings,
-                                                    with_quota=_token_observer is None)
+                                                    with_quota=not observing)
     else:
         folder = home / ".cockpit_tools"
         if not folder.is_dir():
@@ -848,9 +880,12 @@ def collect_codex(core, home: Path, now: int, since: int, index, *, hourly: bool
             why = "非订阅路由" if routed else (why or "身份信息不足")
         # The tools view reuses the exact owner decision, including manual
         # ranges and group exclusions. No need to price or calibrate windows.
-        if _token_observer is not None:
+        if observing:
             if event.at >= since:
-                _token_observer(event.at, event.model, event.inp + event.out, eligible.get(aid))
+                if _request_observer is not None:
+                    _request_observer(event, eligible.get(aid), why)
+                else:
+                    _token_observer(event.at, event.model, event.inp + event.out, eligible.get(aid))
             continue
         reserve, known = model_info(event.model)
         event.cost = None
@@ -887,7 +922,7 @@ def collect_codex(core, home: Path, now: int, since: int, index, *, hourly: bool
                 bases[p][aid][why] += 1
             else:
                 reasons[p][why] += 1
-    if _token_observer is not None:
+    if observing:
         return {"warnings": warnings}
     if db is None:
         merge(state, "codex", now, accounts, hist, origins, warnings)

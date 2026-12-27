@@ -267,15 +267,15 @@ def _source_id(path: str) -> str:
     return _digest("antigravity:source:" + _path_key(path))
 
 
-def _sources(tokei: Path) -> Iterator[tuple[str, str, str]]:
+def _sources(tokei: Path, *, read_json=_json, inspect_event=None) -> Iterator[tuple[str, str, str]]:
     """Rejoin only the Gemini usage metadata shards, never open session transcripts."""
     directory = tokei / "cache" / "scan_cache.d"
-    manifest = _json(directory / "manifest.json")
+    manifest = read_json(directory / "manifest.json")
     names = manifest.get("shards", {}).get("gemini", [])
     for name in ([names] if isinstance(names, str) else names):
         if not re.fullmatch(r"gemini(?:\.b\d{3})?\.[a-f0-9]{16}\.json", name):
             raise ValueError("Unexpected Gemini shard")
-        data = _json(directory / name)
+        data = read_json(directory / name)
         entries = ((path, item) for _, path, item in data["items"]) if "items" in data else data.items()
         for path, item in entries:
             if not path.endswith(".db") or item.get("rank") != 3:
@@ -292,10 +292,13 @@ def _sources(tokei: Path) -> Iterator[tuple[str, str, str]]:
                 if not key and isinstance(response, str) and 0 < len(response) <= 128 and (
                         response.isprintable() and response == response.strip()):
                     key = _digest("resp:" + response)[:32]
-                if isinstance(key, str) and key:
-                    yield key, legacy, source
-                elif legacy:
-                    yield legacy, "", source
+                if not isinstance(key, str) or not key:
+                    if not legacy:
+                        continue
+                    key, legacy = legacy, ""
+                if inspect_event is not None:
+                    inspect_event(path, sid, event, key, legacy)
+                yield key, legacy, source
 
 
 def _bindings(root: Path, created: dict, accounts: dict) -> dict[str, list[Span]]:
@@ -373,7 +376,7 @@ _LEDGER_INCOMPLETE = "一份 Antigravity 本机账本不可用，已保留其他
 
 
 def _ledgers(roots: list[Path], first: int, now: int, warnings: list[str],
-             pricing: PriceBook) -> tuple[dict, dict, dict]:
+             pricing: PriceBook, *, read_json=_json, inspect_source=None) -> tuple[dict, dict, dict]:
     """The account build and stock app may both retain the same response."""
     # Scope lookup results, including unknown prices, to this report's price book.
     @lru_cache(maxsize=256)
@@ -394,7 +397,7 @@ def _ledgers(roots: list[Path], first: int, now: int, warnings: list[str],
     # Stable sort gives the account edition precedence on identical mtimes.
     for _, root in sorted(files, key=lambda item: item[0]):
         try:
-            ledger = _json(root / LEDGER)
+            ledger = read_json(root / LEDGER)
             if ledger.get("version", 2) not in (1, 2):
                 raise ValueError("Unsupported ledger")
             for key, row in ledger["events"].items():
@@ -409,11 +412,17 @@ def _ledgers(roots: list[Path], first: int, now: int, warnings: list[str],
         return {}, {}, {}
     # Either installation may have retained the only source metadata, even
     # if its ledger is absent or corrupted. Join after loading both ledgers.
+    inspect_event = None
+    if inspect_source is not None:
+        def inspect_event(path, sid, event, key, legacy):
+            recorded = records.get(key) or records.get(legacy)
+            if recorded is not None:
+                inspect_source(path, sid, event, key, legacy, recorded)
     for root in roots:
         if not (root / "cache" / "scan_cache.d" / "manifest.json").is_file():
             continue
         try:
-            for key, old, source in _sources(root):
+            for key, old, source in _sources(root, read_json=read_json, inspect_event=inspect_event):
                 if key not in records and old not in records:
                     continue
                 for ident in (key, old):
@@ -502,7 +511,7 @@ def _disjoint_links(records, linked) -> bool:
 
 def _retain(state: Path | None, now: int, records: dict[str, Event], linked: dict,
             live: dict[str, str], unverified: dict[str, str], *,
-            local: sqlite3.Connection | None = None) -> dict[str, str]:
+            local: sqlite3.Connection | None = None, read_only=False) -> dict[str, str]:
     """Merge evidence under a single writer lock. Empty owner is a conflict
     marker, distinct from absent evidence. Never retain usage or source paths.
     """
@@ -512,14 +521,15 @@ def _retain(state: Path | None, now: int, records: dict[str, Event], linked: dic
     resolved = live.copy()
     duplicates: set[str] = set()
     with _owner_store(state, local) as (db, table):
-        db.execute(f"DELETE FROM {table} WHERE at < ?", (cutoff,))
+        if not read_only:
+            db.execute(f"DELETE FROM {table} WHERE at < ?", (cutoff,))
         if not records:
             return resolved
         independent = _disjoint_links(records, linked)
         prior, owners = {}, {}
         aliases = defaultdict(list)
         for key, at, owner, master in db.execute(
-                f"SELECT event,at,owner,canonical FROM {table} WHERE at<=?", (now,)):
+                f"SELECT event,at,owner,canonical FROM {table} WHERE at BETWEEN ? AND ?", (cutoff, now)):
             identity = key, at
             prior[identity] = owners.setdefault(owner, owner), master or key
             if master and master != key:
@@ -546,8 +556,9 @@ def _retain(state: Path | None, now: int, records: dict[str, Event], linked: dic
                     if key in live:
                         owner = live[key] if live[key] in valid else ""
                         resolved[key] = owner
-                        updates.extend((digest, at, owner, "" if digest == identity[0] else identity[0])
-                                       for digest, _ in identities)
+                        if not read_only:
+                            updates.extend((digest, at, owner, "" if digest == identity[0] else identity[0])
+                                           for digest, _ in identities)
                     continue
                 if previous is not None:
                     owner, master = previous
@@ -586,9 +597,11 @@ def _retain(state: Path | None, now: int, records: dict[str, Event], linked: dic
                 owner = ""
             for key in keys:
                 resolved[key] = owner
-            updates.extend((*k, owner, canonical if k[0] != canonical else "")
-                           for k in identities if prior.get(k) != (owner, canonical))
-        db.executemany(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?)", updates)
+            if not read_only:
+                updates.extend((*k, owner, canonical if k[0] != canonical else "")
+                               for k in identities if prior.get(k) != (owner, canonical))
+        if not read_only:
+            db.executemany(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?)", updates)
     for key in duplicates:
         del records[key]
         # The count below controls whether late native requests still need
@@ -631,7 +644,7 @@ def _binding_index(spans: list[Span]) -> tuple[list[int], list[str | None]]:
 
 def _usage(ledgers, bindings: dict, since: int, now: int, warnings: list[str],
            reasons: Counter, state: Path | None, accounts: dict, created: dict,
-           db: sqlite3.Connection | None = None, *, other_reasons=()) -> dict:
+           db: sqlite3.Connection | None = None, *, other_reasons=(), observe_request=None) -> dict:
     records, sources, linked = ledgers
     by_id = {a["id"]: uid for uid, a in accounts.items()}
     live: dict[str, str] = {}
@@ -666,7 +679,8 @@ def _usage(ledgers, bindings: dict, since: int, now: int, warnings: list[str],
     resolved = live
     if db is not None or state is not None:
         try:
-            resolved = _retain(state, now, records, linked, live, unverified, local=db)
+            resolved = _retain(state, now, records, linked, live, unverified, local=db,
+                               read_only=observe_request is not None)
             if db is not None and len(resolved) < len(records):
                 if __package__:
                     from .quota_cockpit_usage import returning_agy_owners
@@ -707,7 +721,10 @@ def _usage(ledgers, bindings: dict, since: int, now: int, warnings: list[str],
             for cutoff, counts in other_reasons:
                 if event[0] >= cutoff:
                     counts[reason] += 1
-        events[owner].append(event)
+        if observe_request is None:
+            events[owner].append(event)
+        else:
+            observe_request(key, event, accounts.get(owner))
     return events
 
 

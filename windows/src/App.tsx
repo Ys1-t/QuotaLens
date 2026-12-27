@@ -2,7 +2,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PanelMemory } from "./lib/panelMemory";
 import type { AccountTarget } from "./lib/accountMeter";
-import { ArrowLeft, ArrowUpRight, Check, Copy as CopyIcon, RefreshCw, X, ListFilter, ChartNoAxesCombined, Gauge, ChartPie, LayoutGrid, WalletCards, SlidersHorizontal, Coffee, Power, Sun, Moon, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Copy as CopyIcon, RefreshCw, X, ListFilter, ChartNoAxesCombined, Gauge, ChartPie, LayoutGrid, WalletCards, SlidersHorizontal, Coffee, Power, Sun, Moon, GitCompareArrows, type LucideIcon } from "lucide-react";
 import { useDesktopBackground, accountTooltip } from "./lib/desktopBackground";
 import { call, inTauri } from "./lib/collector";
 import { currentLanguage, L } from "./lib/i18n";
@@ -25,6 +25,7 @@ import { season } from "./pages/dashboard/year/season";
 const DashboardPage = lazy(() => import("./pages/Dashboard"));
 const YearWrapped = lazy(() => import("./pages/dashboard/year/YearWrapped"));
 const QuotaHistoryPage = lazy(() => import("./pages/QuotaHistory"));
+const ModelVersionsPage = lazy(() => import("./pages/ModelVersions"));
 const AccountQuotasPage = lazy(() => import("./pages/AccountQuotas"));
 const AccountsPage = lazy(() => import("./pages/Accounts"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
@@ -34,7 +35,7 @@ function Loading() {
   return <div className="page-loading" role="status"><span className="spinner" /><span>{L("加载中…")}</span></div>;
 }
 
-export type PanelMode = "cards" | "accounts" | "accountQuotas" | "quotaHistory" | "dashboard" | "settings" | "year";
+export type PanelMode = "cards" | "accounts" | "accountQuotas" | "quotaHistory" | "modelVersions" | "dashboard" | "settings" | "year";
 
 function Header({ mode, setMode }: { mode: PanelMode; setMode: (m: PanelMode) => void }) {
   const [theme, setTheme] = usePref("ql-theme", "light");
@@ -54,11 +55,12 @@ function Header({ mode, setMode }: { mode: PanelMode; setMode: (m: PanelMode) =>
     ["cards", LayoutGrid, L("工具用量")],
     ["dashboard", ChartPie, L("数据面板")],
     ["quotaHistory", ChartNoAxesCombined, L("额度曲线")],
+    ["modelVersions", GitCompareArrows, L("模型版本")],
   ];
   return (
     <header className="ql-top">
       <button className="ql-brand" title={L("订阅总览")} aria-label="QuotaLens" onClick={() => setMode("accounts")}>
-        <BrandMark /><span>QuotaLens</span><small className="ql-edition">{L("独立版")} 3.0.3</small>
+        <BrandMark /><span>QuotaLens</span><small className="ql-edition">{L("独立版")} 3.1.0</small>
       </button>
       <nav className="panel-navigation">
         {modes.map(([name, Glyph, title],i) => (
@@ -95,7 +97,7 @@ function QuickHeader({ range }: { range: RangeKey }) {
       <div className="quick-brand">
         <BrandMark quick />
         <div>
-          <span className="quick-title">QuotaLens <span>{L("独立版")} 3.0.3 · {L("快捷面板")}</span></span>
+          <span className="quick-title">QuotaLens <span>{L("独立版")} 3.1.0 · {L("快捷面板")}</span></span>
           <span className="quick-updated" style={{ fontSize: fs(9.5) }}>{lastUpdated}</span>
         </div>
       </div>
@@ -158,7 +160,7 @@ function Footer({ mode, range, copy }: { mode: PanelMode; range: RangeKey; copy:
   const { usage, lastUpdated, refresh } = useUsageStore();
   return (
     <footer className="panel-footer">
-      <span className="footer-note">{mode === "settings" ? "QuotaLens " + L("独立版") + " 3.0.3 · Based on Tokei by cclank" : L("成本按 API 价估算,非订阅实付")}</span>
+      <span className="footer-note">{mode === "settings" ? "QuotaLens " + L("独立版") + " 3.1.0 · Based on Tokei by cclank" : L("成本按 API 价估算,非订阅实付")}</span>
       <div className="footer-actions">
         {mode === "cards" && usage && <FooterButton
           icon={copy.state.footer ? Check : CopyIcon}
@@ -195,7 +197,7 @@ function ToolsHeader({ open }: { open: () => void }) {
 function Panel({ ready, setSubscriptionView }: { ready: boolean; setSubscriptionView: (value:boolean)=>void }) {
   const preview = !inTauri && new URLSearchParams(window.location.search).get("page")==="accountQuotas";
   const [mode, setMode] = useState<PanelMode>(isQuickSurface ? "cards" : preview ? "accountQuotas" : "accounts");
-  useLayoutEffect(()=>setSubscriptionView(mode === "accounts" || mode === "accountQuotas" || mode === "settings"),[mode,setSubscriptionView]);
+  useLayoutEffect(()=>setSubscriptionView(mode === "accounts" || mode === "accountQuotas" || mode === "modelVersions" || mode === "settings"),[mode,setSubscriptionView]);
   const [quotaRoute,route]=useState<{id?:string;hidden?:boolean;serial:number}>(()=>({
     id:preview?new URLSearchParams(window.location.search).get("account")??undefined:undefined,serial:0
   }));
@@ -282,9 +284,9 @@ function Panel({ ready, setSubscriptionView }: { ready: boolean; setSubscription
       }
       if (event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
         if (event.key.toLowerCase() === "f") {
-          const field = scroll.current?.querySelector<HTMLInputElement>(".aq-filters input");
+          const field = scroll.current?.querySelector<HTMLInputElement>(".aq-filters input, .mv-search input");
           if (field) { event.preventDefault(); field.focus(); field.select(); }
-        } else if (/^[1-5]$/.test(event.key)) {
+        } else if (/^[1-6]$/.test(event.key)) {
           event.preventDefault();
           document.querySelectorAll<HTMLButtonElement>(".panel-navigation button")[Number(event.key)-1]?.click();
         }
@@ -354,6 +356,8 @@ function Panel({ ready, setSubscriptionView }: { ready: boolean; setSubscription
         return <SettingsPage onClose={closeSettings} />;
       case "dashboard":
         return <DashboardPage onOpenYear={openYear} />;
+      case "modelVersions":
+        return <ModelVersionsPage />;
       case "year":
         return <YearWrapped initialYear={receipt.year} knownYears={receipt.years} onBack={() => setMode(receipt.from)} />;
       case "quotaHistory":
@@ -376,7 +380,7 @@ function Panel({ ready, setSubscriptionView }: { ready: boolean; setSubscription
           </PanelMemory.Provider>
         </div>
       </main>
-      {mode !== "year" && mode !== "accounts" && mode !== "accountQuotas" && <Footer mode={mode} range={range} copy={copy} />}
+      {mode !== "year" && mode !== "accounts" && mode !== "accountQuotas" && mode !== "modelVersions" && <Footer mode={mode} range={range} copy={copy} />}
     </div>
   );
 }

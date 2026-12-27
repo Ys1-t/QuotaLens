@@ -17,7 +17,7 @@ use windows_sys::Win32::{
 
 const OLD_TITLE: &str = "余量 · QuotaLens";
 const FIRST_STANDALONE: &str = "余量 · QuotaLens 独立版";
-const OLD_TITLES: [&str; 15] = [
+const OLD_TITLES: [&str; 16] = [
     OLD_TITLE,
     FIRST_STANDALONE,
     "余量 · QuotaLens 独立版 2.0",
@@ -33,6 +33,7 @@ const OLD_TITLES: [&str; 15] = [
     "余量 · QuotaLens 独立版 3.0",
     "余量 · QuotaLens 独立版 3.0.1",
     "余量 · QuotaLens 独立版 3.0.2",
+    "余量 · QuotaLens 独立版 3.0.3",
 ];
 
 fn exact_old_title(title: &[u16]) -> bool {
@@ -111,7 +112,7 @@ fn prompt_retry() -> bool {
         MessageBoxW(
             null_mut(),
             w!("旧版 QuotaLens 仍在运行。\n\n请右键单击系统托盘中的 QuotaLens 图标，选择“退出”，再点击“重试”打开独立版。关闭窗口只会将旧版隐藏到托盘。\n\n选择“取消”只会停止本次启动，旧版会继续运行。"),
-            w!("QuotaLens 独立版 3.0.3"),
+            w!("QuotaLens 独立版 3.1.0"),
             MB_RETRYCANCEL | MB_ICONINFORMATION,
         ) == IDRETRY
     }
@@ -160,7 +161,8 @@ mod tests {
         assert!(matches("余量 · QuotaLens 独立版 3.0"));
         assert!(matches("余量 · QuotaLens 独立版 3.0.1"));
         assert!(matches("余量 · QuotaLens 独立版 3.0.2"));
-        assert!(!matches("余量 · QuotaLens 独立版 3.0.3"));
+        assert!(matches("余量 · QuotaLens 独立版 3.0.3"));
+        assert!(!matches("余量 · QuotaLens 独立版 3.1.0"));
         assert!(!matches("余量 · quotalens"));
         assert!(!matches("QuotaLens"));
     }

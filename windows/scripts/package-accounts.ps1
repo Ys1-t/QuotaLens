@@ -26,6 +26,9 @@ foreach ($name in @("usage.30s.py","pricing.json","pricing_overrides.json")) {
 foreach ($name in @("account_usage.py","account_antigravity.py","account_identity.py","quota_clients.py","quota_store.py","quota_codex_profiles.py","quota_codex_cli.py","quota_agy_cli.py","quota_agy_grant.py","quota_agy_json.py","quota_local.py","quota_local_agy.py","quota_cockpit.py","quota_cockpit_usage.py","quota_cockpit_points.py","quota_cockpit_codex.py","quota_cockpit_agy.py","quota_cockpit_cache.py","quota_timeline.py","quota_poll.py","quota_signup.py","quota_json.py","quota_oauth.py","quota_connect.py","token_series.py","token_owners.py","usage_audit.py")) {
     Copy-Item -LiteralPath (Join-Path $windows $name) -Destination $collector
 }
+foreach ($name in @("model_versions.py", "model_versions_codex.py", "model_versions_agy.py", "model_reports.py")) {
+    Copy-Item -LiteralPath (Join-Path $windows $name) -Destination $collector
+}
 Copy-Item -LiteralPath (Join-Path $windows "native_bridge.py") -Destination (Join-Path $collector "windows_native.py")
 # Skip only development artifacts from the bundled wheels. Keep both zstandard
 # backends, all Python and native code, headers, licenses and package metadata.

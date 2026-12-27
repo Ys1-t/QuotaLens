@@ -5729,6 +5729,8 @@ def _codex_reclassify_reserve_event(event):
         return False
     event[10] = cost
     event[11] = _CODEX_RESERVE_MODEL
+    if len(event) > 17 and not _codex_is_reserve_model(event[17]):
+        event[17:19] = [_CODEX_RESERVE_MODEL, False]
     return True
 
 
@@ -5761,6 +5763,24 @@ def _codex_set_event_tier(event, speed):
     event[15] = speed
     event[10] = _codex_estimated_cost(event[11], *event[6:9], speed)
     return True
+
+
+_CODEX_REQUEST_SLUG = re.compile(
+    r"(?:openai/)?(?:gpt|chatgpt|codex|o[0-9]{1,2})(?:[-.][a-z0-9]{1,24})*",
+    re.ASCII | re.IGNORECASE)
+
+
+def _codex_record_model_choice(event, model, direct):
+    # Optional local-only tail. [11] stays the canonical accounting model and
+    # [16] stays the gateway group. A token_usage_record reports the selected
+    # sampling model, NOT a deployment/version attested by the server.
+    if _codex_is_reserve_model(event[11]) and not _codex_is_reserve_model(model):
+        model, direct = _CODEX_RESERVE_MODEL, False
+    if not isinstance(model, str) or not model or len(model) > 120 or not _CODEX_REQUEST_SLUG.fullmatch(model):
+        return
+    if len(event) < 17:
+        event.extend([None] * (17 - len(event)))
+    event[17:19] = [model, direct]
 
 
 def _codex_link_segment_mirrors(file_cache):
@@ -5812,6 +5832,8 @@ def _codex_link_segment_mirrors(file_cache):
                 changed_paths.add(path)
                 if len(response_event) > 15 and response_event[15]:
                     _codex_set_event_tier(event, response_event[15])
+                if len(response_event) > 18 and response_event[18] is True:
+                    _codex_record_model_choice(event, response_event[17], True)
                 if (len(response_event) > 16 and response_event[16]
                         and event[11] == response_event[16]):
                     event.extend([None] * max(0, 17 - len(event)))
@@ -6527,7 +6549,14 @@ def _codex_route_backfill_needed(entry):
 def _codex_tag_route(event, group, prior):
     # [12] is already the digest used by dedup. Keep the original group at
     # [16] so a rotated log or a tier/pricing reparse does not lose the join.
-    if not event[12] or _codex_is_reserve_model(event[11]):
+    if _codex_is_reserve_model(event[11]):
+        return
+    if not event[12]:
+        # A selected upstream model can hide a group context even without
+        # a response ID. Preserve only the exclusion marker, never join it.
+        if not str(event[11]).startswith("group/"):
+            event.extend([None] * max(0, 17 - len(event)))
+            event[16] = "group/"
         return
     event.extend([None] * max(0, 17 - len(event)))
     event[16] = group
@@ -6943,6 +6972,8 @@ def scan_codex(bounds, cache, local_only=False):
                             if (response_id and prior_events
                                     and list(prior_events[-1][2:10]) == snapshot_key):
                                 prior_events[-1][12] = response_id
+                                if not payload.get("thread_id") or payload["thread_id"] == session_id:
+                                    _codex_record_model_choice(prior_events[-1], payload.get("model"), True)
                                 if "service_tier" in payload:
                                     _codex_set_event_tier(prior_events[-1], speed)
                                 if str(file_model or "").startswith("group/"):
@@ -7034,6 +7065,8 @@ def scan_codex(bounds, cache, local_only=False):
                         if li or lc or lo or lr:
                             event = [ts.isoformat(), dk, *totals, li, lc, lo, lr, cost, model,
                                      response_id, gen, ttft, speed]
+                            direct = isinstance(response_model, str) and bool(response_model)
+                            _codex_record_model_choice(event, response_model if direct else file_model, direct)
                             if str(file_model or "").startswith("group/"):
                                 _codex_tag_route(event, file_model, prior_routes)
                             events.append(event)
@@ -7682,7 +7715,21 @@ def _proto_duration_seconds(data):
     return seconds + nanos / 1e9 if nanos < 1_000_000_000 else None
 
 
-def _antigravity_gen_step(record, fallback_ts=None):
+def _antigravity_display_label(raw):
+    """Optional display name in generation field 21, never a pricing or routing ID."""
+    if not raw or len(raw) > 480:
+        return None
+    try:
+        label = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if (label != label.strip() or not re.fullmatch(r"[\w][\w .+()-]{0,119}", label)
+            or re.search(r"^(?:sk-|aiza|ghp_|eyjh|ya29\.)|[a-f0-9]{24}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}", label, re.I)):
+        return None
+    return label
+
+
+def _antigravity_gen_step(record, fallback_ts=None, *, labels=None):
     """解一条生成记录 → (model, input, output, cached, thoughts, ts_sec, timing, response_id);解不出返回 None。
 
     output 只算回复部分（字段 4.3 已含思考，再加 thoughts 会算两遍）；
@@ -7705,6 +7752,10 @@ def _antigravity_gen_step(record, fallback_ts=None):
                 model = sval.decode("utf-8")
             except UnicodeDecodeError:
                 pass
+        elif sfn == 21 and swt == 2 and labels is not None:
+            # A repeated field may be a schema change. Keep token accounting
+            # independent of it and never choose between ambiguous labels.
+            labels["model_display"] = _antigravity_display_label(sval) if "model_display" not in labels else None
         elif sfn == 4 and swt == 2:
             for tfn, twt, tval in _parse_proto_fields(sval):
                 if tfn == 7 and twt == 2:
@@ -7836,7 +7887,8 @@ def _antigravity_metadata_events(rows, sid, step_timestamps):
                 continue
             # 逐条兜异常:一行坏数据不该把同一个库里的好数据一起带走。
             try:
-                step = _antigravity_gen_step(val, fallback_ts=fallback_ts)
+                labels = {}
+                step = _antigravity_gen_step(val, fallback_ts=fallback_ts, labels=labels)
             except Exception:
                 step = None
             if step is None:
@@ -7852,6 +7904,9 @@ def _antigravity_metadata_events(rows, sid, step_timestamps):
                 "id": f"{sid}.db:{idx}:{record_index}",
                 "timestamp": iso_ts,
                 "model": model,
+                # An explicit null means the DB row was checked; an absent
+                # field in older scan caches permits an on-demand lookup.
+                "model_display": labels.get("model_display"),
                 "tokens": {
                     "input": inp + cached,
                     "output": out,
@@ -22588,6 +22643,10 @@ def _desktop_token_trends():
 
 
 def _desktop_token_details(args):
+    if list(args) == ["versions", "30d", "--local-only"] and os.environ.get("TOKEI_HOST") == "tauri":
+        _standalone_helpers()
+        import model_versions
+        return model_versions.collect(sys.modules[__name__], Path(HOME), Path(_USER_DIR), int(_time.time()))
     if (len(args) != 3 or args[0] not in ("series", "owners", "audit") or args[1] not in (*RANGE_KEYS, "ranges")
             or (args[0] == "audit" and args[1] == "ranges")
             or args[1] == "all" or args[2] != "--local-only" or os.environ.get("TOKEI_HOST") != "tauri"):
@@ -26601,7 +26660,7 @@ if __name__ == "__main__":
             if hasattr(_stream, "reconfigure"):
                 _stream.reconfigure(encoding="utf-8", errors="replace")
     if sys.argv[1:2] == ["--token-usage"]:
-        print(json.dumps(_desktop_token_details(sys.argv[2:]), ensure_ascii=False, allow_nan=False))
+        print(json.dumps(_desktop_token_details(sys.argv[2:]), ensure_ascii=False, allow_nan=False, separators=(",", ":")))
         sys.exit(0)
     if sys.argv[1:2] == ["--account-usage"]:
         _standalone_helpers()

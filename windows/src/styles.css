@@ -176,16 +176,20 @@ select option { background: var(--paper); color: var(--ink); }
 .spinner { width: 16px; height: 16px; border-radius: 100%; border: 2px solid var(--edge); border-top-color: var(--blue); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   .ql-nav { padding-inline: 10px; }
   .panel-navigation .ql-nav svg { display: none; }
+}
+@media (max-width: 1350px) {
+  html:not([lang^=zh]) .panel-navigation .ql-nav { padding-inline: 9px; }
+  html:not([lang^=zh]) .panel-navigation .ql-nav svg { display: none; }
 }
 @media (max-width: 960px) {
   .ql-top { display: flex; justify-content: space-between; flex-wrap: wrap; padding-block: 12px 10px; }
   .ql-top .ql-brand { font-size: 1.1rem; }
   .ql-top .ql-nav { font-size: .775rem; padding-inline: 8px; }
 }
-@media (max-width: 855px) {
+@media (max-width: 925px) {
   :root { --pad: 16px; }
   .grid { grid-template-columns: minmax(0,1fr); }
   .panel-navigation { order: 3; width: 100%; }
@@ -201,7 +205,7 @@ select option { background: var(--paper); color: var(--ink); }
   .panel-footer { padding-block: 7px; }
   .card { padding: 14px; }
 }
-@media (max-width: 570px) {
+@media (max-width: 685px) {
   html:not([lang^=zh]) .panel-navigation .ql-nav span { display: none; }
   html:not([lang^=zh]) .panel-navigation .ql-nav svg { display: block; }
 }

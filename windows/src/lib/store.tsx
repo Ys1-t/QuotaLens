@@ -21,6 +21,7 @@ export interface UsageStore {
   lastUpdated: string;
   updatedAt: number | null;
   refresh: () => void;
+  refreshLocal: () => void;
 }
 
 const UsageContext = createContext<UsageStore | null>(null);
@@ -65,7 +66,7 @@ export function UsageProvider({ children, onUsage, shared = false, collectorRead
   const onUsageRef = useRef(onUsage);
   onUsageRef.current = onUsage;
 
-  const collect = useCallback((local = false) => {
+  const collect = useCallback((local = false, localRefresh = false) => {
     if (follower) {
       setRefreshing(true);
       void call("request_usage_refresh").catch((err) => {
@@ -115,13 +116,17 @@ export function UsageProvider({ children, onUsage, shared = false, collectorRead
         inFlight.current = false;
         setUsageCollecting(false);
         setRefreshing(false);
-        if (pending.current || (local && demandLive.current && !mainHidden())) {
+        if (pending.current || (local && !localRefresh && demandLive.current && !mainHidden())) {
           pending.current = false;
           collect();
         }
       });
   }, [follower, collectorReady]);
   const refresh = useCallback(() => collect(), [collect]);
+  // A request for local model metadata must not cause a follow-up quota query.
+  const refreshLocal = useCallback(() => {
+    if (!inFlight.current && !follower) collect(true, true);
+  }, [collect, follower]);
 
   useEffect(() => {
     if (!inTauri || follower) return;
@@ -214,7 +219,7 @@ export function UsageProvider({ children, onUsage, shared = false, collectorRead
 
   return (
     <RefreshContext.Provider value={refresh}>
-      <UsageContext.Provider value={{ usage, error, refreshing, previewing: source !== "live" && refreshing, lastUpdated, updatedAt, refresh }}>
+      <UsageContext.Provider value={{ usage, error, refreshing, previewing: source !== "live" && refreshing, lastUpdated, updatedAt, refresh, refreshLocal }}>
         {children}
       </UsageContext.Provider>
     </RefreshContext.Provider>
