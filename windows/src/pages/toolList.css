@@ -1,0 +1,32 @@
+.tl-dialog {
+  box-sizing: border-box; width: min(560px, calc(100vw - 30px)); padding: 0; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--edge); border-radius: 20px;
+  overflow: hidden; box-shadow: 0 18px 80px rgba(33,24,15,.17);
+}
+.tl-dialog::backdrop { background: rgba(28,24,17,.25); }
+.tl-body { display: flex; flex-direction: column; max-height: min(680px, calc(100dvh - 50px)); }
+.tl-dialog header, .tl-dialog footer, .tl-x, .tl-find, .tl-dialog h3, .tl-dialog li, .tl-dialog footer button {
+  display: flex; align-items: center; gap: 8px;
+}
+.tl-dialog header, .tl-dialog footer { justify-content: space-between; padding: 16px 22px; }
+.tl-dialog h2 { font: 660 19px/1.4 var(--display); margin: 0; }
+.tl-dialog button { border: 0; border-radius: 9px; padding: 7px; background: transparent; color: var(--dim); }
+.tl-dialog button:hover { background: var(--hover); color: var(--ink); }
+.tl-find { margin: 0 22px 7px; padding: 8px 11px; border-radius: 10px; border: 1px solid var(--edge); color: var(--dim); }
+.tl-find:focus-within { border-color: var(--blue); }
+.tl-find input { background: transparent; width: 100%; padding: 0; border: 0; outline: none; color: var(--ink); user-select: text; }
+.tl-groups { padding: 1px 22px 16px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.tl-groups h3 { margin: 14px 0 9px; font-size: .79rem; font-weight: 620; }
+.tl-groups h3 span { font: 500 11px var(--sans); padding: 2px 7px; border-radius: 7px; background: var(--soft); color: var(--dim); }
+.tl-groups ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 20px; list-style: none; margin: 0; padding: 0; }
+.tl-groups li { font-size: .805rem; min-height: 25px; color: var(--secondary); overflow-wrap: anywhere; }
+.tl-groups li i { flex: 0 0 7px; height: 7px; border-radius: 50%; }
+.tl-groups p { color: var(--dim); text-align: center; padding: 22px 0; }
+.tl-groups section + section { padding-top: 2px; margin-top: 14px; border-top: 1px solid var(--edge); }
+.tl-dialog footer { padding-block: 13px; border-top: 1px solid var(--edge); font-size: .76rem; color: var(--dim); }
+.tl-dialog footer button { white-space: nowrap; color: var(--blue); padding-inline: 10px; background: var(--blue-bg); }
+@media(max-width: 450px) {
+  .tl-groups ul { grid-template-columns: 1fr; }
+  .tl-dialog header,.tl-dialog footer,.tl-groups { padding-inline: 16px; }
+  .tl-find { margin-inline: 16px; }
+}

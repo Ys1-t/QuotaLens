@@ -1,0 +1,20 @@
+.balance-trend {
+  display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto;
+  width: 100%; min-width: 0; height: 114px; gap: 8px; margin: 16px 0;
+  color: var(--blue); font: 400 .74rem/1.32 var(--sans); font-variant-numeric: tabular-nums;
+}
+.balance-trend-compact {
+  height: 106px; margin: 0; padding-top: 6px; box-sizing: border-box;
+  grid-template-rows: auto minmax(0,1fr) auto; color: var(--bar,var(--blue)); font-size: .7rem;
+}
+.balance-trend-title { color: var(--secondary); font-weight: 550; }
+.balance-trend svg {
+  width: calc(100% - 8px); height: 100%; min-height: 0; margin-inline: 4px;
+  display: block; overflow: visible;
+}
+.balance-trend-labels { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; color: var(--dim); }
+.balance-trend-labels > span { display: flex; flex-wrap: wrap; gap: 1px 6px; overflow-wrap: anywhere; }
+.balance-trend-labels > span:last-child { justify-content: flex-end; text-align: right; }
+.balance-trend-labels strong { font-weight: 580; color: var(--secondary); }
+.balance-trend-labels > span:last-child strong { color: var(--blue); }
+.qq-old .balance-trend { color: var(--dim); }

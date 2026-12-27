@@ -1,0 +1,18 @@
+.qa-amounts { background: var(--soft); color: var(--secondary); border: 1px solid rgba(var(--ink-rgb),.04);
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; padding: 9px 0; margin-top: 4px;
+  font: 450 .72rem/1.34 var(--sans); border-radius: 10px; font-variant-numeric: tabular-nums; }
+.qa-amounts span { display: grid; gap: 3px; padding: 0 clamp(6px,1vw,16px); overflow-wrap: anywhere; }
+.qa-amounts span+span { border-left: 1px solid var(--edge); }
+.qa-amounts strong { color: var(--ink); font: 630 clamp(.83rem,1.34vw,1rem)/1.2 var(--display);
+  font-variant-numeric: tabular-nums; letter-spacing: -.015em; }
+.qa-amounts span:last-child strong { color: var(--positive); }
+.qa-reason { font: 450 .72rem/1.55 var(--sans); color: var(--dim); }
+.qq-reading .qa-amounts { background: transparent; border: 0; padding: 0; margin: 2px 0 5px; font-size: .68rem; gap: 5px; }
+.qq-reading .qa-amounts span { padding: 0; border: 0; }
+.qq-reading .qa-amounts strong { font-size: .81rem; }
+.qq-reading .qa-amounts span:nth-child(2) { text-align: center; }
+.qq-reading .qa-amounts span:last-child { text-align: end; }
+@media(max-width:470px) {
+ .qa-amounts span { padding-inline: 7px; }
+ .qa-amounts strong { font-size: .8rem; }
+}

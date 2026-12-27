@@ -1,0 +1,183 @@
+/* 设置页的控件（Mac 版 settingsToggleRow / settingsActionButton / providerSettingsField 等）。
+   字号随「字体大小」变，写在组件的行内样式里；这里只放状态样式。 */
+
+/* 上游项目入口在窄窗口中只显示 GitHub 图标。 */
+.st-upstream {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--secondary);
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.st-upstream:hover { color: var(--blue); border-color: var(--blue); background: var(--blue-bg); }
+@media (max-width: 440px) {
+  .st-upstream span { display: none; }
+  .st-upstream { padding: 7px; }
+}
+
+.st-switch {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--dim) 60%, var(--edge));
+  cursor: pointer;
+  transition: background 0.15s ease-out;
+}
+
+.st-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--canvas);
+  box-shadow: 0 1px 2px rgb(0 6 18 / 16%);
+  transition: transform 0.15s ease-out;
+}
+
+.st-switch.on {
+  background: var(--blue);
+}
+
+.st-switch.on::after {
+  transform: translateX(12px);
+}
+
+.st-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.st-upstream:focus-visible,
+.st-switch:focus-visible,
+.st-action:focus-visible,
+.st-circle:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+.st-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  background: var(--blue-bg);
+  color: var(--blue);
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+}
+
+.st-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--blue) 18%, var(--blue-bg));
+}
+
+.st-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.st-circle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.st-circle:hover {
+  background: var(--hover);
+}
+
+.st-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  outline: none;
+  background: var(--soft);
+  color: var(--ink);
+  font-family: var(--mono);
+  user-select: text;
+}
+
+.st-input:focus {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+
+.st-input::placeholder {
+  color: var(--dim);
+}
+
+/* 菜单式选择（语言）：.pickerStyle(.menu)。 */
+.st-select {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  outline: none;
+  background-color: var(--soft);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.st-select:hover {
+  background-color: var(--hover);
+}
+
+.st-select:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+
+.st-select option {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+/* 迷你分段控件：沿用首页页签的 .segmented / .segment，压低高度。 */
+.st-segmented {
+  padding: 2px;
+  border-radius: 7px;
+}
+
+.st-segmented .segment {
+  padding: 2px 0;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.st-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.st-cell {
+  background: var(--soft);
+  transition: background 120ms;
+}
+.st-cell:hover, .st-cell:focus-within { background: var(--hover); }
+.st-section {
+  box-shadow: inset 0 1px 0 var(--soft);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 240px;
+}

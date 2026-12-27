@@ -1,0 +1,21 @@
+.aq-table-footer .aq-export-open { margin-inline-start: auto; min-height: 28px; }
+.aq-table-footer .aq-export-open:disabled,
+.aq-export :disabled { cursor: default; opacity: .55; }
+.aq .aq-export .aq-sheet-body { max-height: calc(100dvh - 30px); }
+.aq-export .aq-sheet-scroll { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); font-size: .85rem; line-height: 1.55; }
+.aq-export .aq-export-choice {
+  display: flex; align-items: flex-start; gap: 11px; border-radius: 12px; padding: 12px 14px;
+  color: var(--secondary); border: 1px solid var(--edge); cursor: pointer; font-size: .78rem;
+}
+.aq-export-choice:hover { background: var(--hover); }
+.aq-export-choice:has(:checked) { background: var(--blue-bg); border-color: var(--blue); }
+.aq-export-choice:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: 2px; }
+.aq-export-choice:has(:disabled) { cursor: default; background: var(--soft); }
+.aq-export-choice input { flex: none; margin: 4px 0 0; accent-color: var(--blue); }
+.aq-export-choice strong { display: block; font-size: .88rem; margin-bottom: 3px; color: var(--ink); }
+.aq-export .aq-export-note { color: var(--secondary); font-size: .76rem; }
+.aq-export [role="alert"] { color: var(--danger); }
+.aq-export-success { display: flex; align-items: center; gap: 7px; color: var(--positive); font-weight: 600; }
+.aq-export-path { user-select: text; overflow-wrap: anywhere; background: var(--soft); border-radius: 8px; padding: 10px; }
+.aq-export .billing-save button { font-size: .83rem; }
+.aq-export .billing-save .aq-primary:hover { color: #fff; }

@@ -1,0 +1,12 @@
+.yr-entry,.yr-entry-actions,.yr-entry .yr-print,.yr-entry-copy,.yr-icon {display:flex;align-items:center}
+.yr-entry {gap:12px; padding:12px 16px; background:var(--paper);border:1px solid var(--edge); border-radius:13px;flex-wrap:wrap}
+.yr-entry-copy {gap:6px 13px;flex-wrap:wrap; flex:1 1 210px; line-height:1.45}
+.yr-entry-copy strong {font-size:1.15em; color:var(--ink)}
+.yr-entry-copy span {color:var(--secondary)}
+.yr-entry-copy b {font-weight:600}
+.yr-entry-actions {gap:10px;margin-left:auto}
+.yr-icon {background:var(--blue-bg);border-radius:9px;color:var(--blue);width:35px;height:35px; justify-content:center;flex:none}
+.yr-entry .yr-print,.yr-picker {cursor:pointer;background:var(--paper);border:1px solid var(--edge);border-radius:8px; padding:6px 11px}
+.yr-entry .yr-print {gap:4px; color:var(--blue); font-weight:600; border-color:transparent;background:var(--blue-bg)}
+.yr-entry .yr-print:hover,.yr-picker:hover {background:var(--hover)}
+.yr-entry[data-home=true] {padding:10px 14px}

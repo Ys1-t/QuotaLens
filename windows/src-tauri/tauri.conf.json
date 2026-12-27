@@ -1,0 +1,117 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "QuotaLens",
+  "version": "3.0.3",
+  "identifier": "local.quotalens.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "panel",
+        "title": "余量 · QuotaLens 独立版 3.0.3",
+        "url": "index.html",
+        "width": 1216,
+        "height": 840,
+        "minWidth": 420,
+        "minHeight": 420,
+        "center": true,
+        "preventOverflow": true,
+        "visible": false,
+        "decorations": true,
+        "resizable": true,
+        "minimizable": true,
+        "maximizable": true,
+        "skipTaskbar": false,
+        "alwaysOnTop": false,
+        "theme": "Light",
+        "backgroundColor": "#f7f6f1",
+        "shadow": true,
+        "focus": true
+      },
+      {
+        "label": "quick",
+        "create": false,
+        "title": "QuotaLens Quick",
+        "url": "index.html?surface=quick",
+        "width": 520,
+        "height": 680,
+        "visible": false,
+        "decorations": false,
+        "resizable": false,
+        "minimizable": false,
+        "maximizable": false,
+        "closable": false,
+        "skipTaskbar": true,
+        "alwaysOnTop": true,
+        "theme": "Light",
+        "backgroundColor": "#f7f6f1",
+        "shadow": true,
+        "focus": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons-ql/32x32.png",
+      "icons-ql/128x128.png",
+      "icons-ql/128x128@2x.png",
+      "icons-ql/icon.icns",
+      "icons-ql/icon.ico"
+    ],
+    "resources": {
+      "../native_bridge.py": "collector/windows_native.py",
+      "../quota_clients.py": "collector/quota_clients.py",
+      "../quota_store.py": "collector/quota_store.py",
+      "../quota_codex_profiles.py": "collector/quota_codex_profiles.py",
+      "../quota_codex_cli.py": "collector/quota_codex_cli.py",
+      "../quota_agy_cli.py": "collector/quota_agy_cli.py",
+      "../quota_agy_grant.py": "collector/quota_agy_grant.py",
+      "../quota_agy_json.py": "collector/quota_agy_json.py",
+      "../quota_local.py": "collector/quota_local.py",
+      "../quota_local_agy.py": "collector/quota_local_agy.py",
+      "../quota_cockpit.py": "collector/quota_cockpit.py",
+      "../quota_cockpit_usage.py": "collector/quota_cockpit_usage.py",
+      "../quota_cockpit_points.py": "collector/quota_cockpit_points.py",
+      "../quota_cockpit_codex.py": "collector/quota_cockpit_codex.py",
+      "../quota_cockpit_agy.py": "collector/quota_cockpit_agy.py",
+      "../quota_cockpit_cache.py": "collector/quota_cockpit_cache.py",
+      "../quota_timeline.py": "collector/quota_timeline.py",
+      "../quota_poll.py": "collector/quota_poll.py",
+      "../quota_signup.py": "collector/quota_signup.py",
+      "../quota_json.py": "collector/quota_json.py",
+      "../quota_oauth.py": "collector/quota_oauth.py",
+      "../quota_connect.py": "collector/quota_connect.py",
+      "../token_series.py": "collector/token_series.py",
+      "../token_owners.py": "collector/token_owners.py",
+      "../usage_audit.py": "collector/usage_audit.py",
+      "../account_usage.py": "collector/account_usage.py",
+      "../account_identity.py": "collector/account_identity.py",
+      "../account_antigravity.py": "collector/account_antigravity.py",
+      "../../usage.30s.py": "collector/usage.30s.py",
+      "../../pricing.json": "collector/pricing.json",
+      "../../pricing_overrides.json": "collector/pricing_overrides.json"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "SimpChinese",
+          "English"
+        ],
+        "displayLanguageSelector": true
+      }
+    }
+  }
+}
